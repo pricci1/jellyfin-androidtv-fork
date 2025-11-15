@@ -1,0 +1,50 @@
+name: App / Publish FORK
+
+on:
+  push:
+    tags:
+      - v*
+
+jobs:
+  publish:
+    name: Publish
+    permissions:
+      contents: write
+    runs-on: ubuntu-26.04
+    if: ${{ github.repository_owner == 'pricci1' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version-file: .tools-versions
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Set JELLYFIN_VERSION
+        run: echo "JELLYFIN_VERSION=$(printf '%s' "${GITHUB_REF_NAME#v}" | tr / -)" >> "$GITHUB_ENV"
+      - name: Assemble unsigned release APK
+        run: |
+          ./gradlew assembleRelease
+          mkdir -p build/jellyfin-publish
+          mv app/build/outputs/apk/release/jellyfin-androidtv-*-release-unsigned.apk build/jellyfin-publish/
+      - name: Assemble signed release APK
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_FILE: ${{ runner.temp }}/keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE" | base64 --decode > "$KEYSTORE_FILE"
+          ./gradlew assembleRelease
+          mv app/build/outputs/apk/release/jellyfin-androidtv-*-release.apk build/jellyfin-publish/
+      - name: Create GH release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title="$GITHUB_REF_NAME" \
+            --draft \
+            build/jellyfin-publish/*.apk
