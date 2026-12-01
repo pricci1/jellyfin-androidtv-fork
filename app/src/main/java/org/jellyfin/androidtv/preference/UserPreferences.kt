@@ -353,6 +353,13 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 					if (backdropEnabled) BackdropBehavior.BACKDROP_WITH_BLUR.name else BackdropBehavior.DISABLED.name
 				)
 			}
+
+			// Preserve the fork's Android TV home setting when adopting the upstream toggle.
+			migration(toVersion = 10) {
+				if (!it.contains("tv_provider_enabled") && it.contains("pref_show_home_recommendations")) {
+					putBoolean("tv_provider_enabled", it.getBoolean("pref_show_home_recommendations", true))
+				}
+			}
 		}
 	}
 }
